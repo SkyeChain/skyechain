@@ -67,6 +67,7 @@ While nobody else is connected, the log repeats `NoPeersSubscribedToTopic`. The 
 | Invite a signer | add `"--invite", "NAME"` to `options` and apply, then take it out again and apply |
 | Link to the other signers | add `"--peer", "HOST"` to `options` for each |
 | Update the node | push a new tag, set `image_tag`, apply |
+| Join another realm | set `folder` to a new name and change `options`; the old wallet and ledger stay on the disk |
 | Update the machine | `terraform apply -var-file=... -replace=aws_instance.node` |
 
 Each of these restarts the node. While the founder signs alone, the realm waits for it.
