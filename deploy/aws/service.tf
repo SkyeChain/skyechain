@@ -24,7 +24,7 @@ resource "aws_ecs_task_definition" "node" {
 
   volume {
     name      = "data"
-    host_path = "/mnt/skyechain/node"
+    host_path = "/mnt/skyechain/${var.folder}"
   }
 
   container_definitions = jsonencode([{

@@ -52,3 +52,14 @@ variable "disk_gb" {
   type        = number
   default     = 10
 }
+
+variable "folder" {
+  description = "Folder on the disk for the wallet, keys and ledger. A new name starts the node afresh and keeps the old folder."
+  type        = string
+  default     = "node"
+
+  validation {
+    condition     = can(regex("^[a-z0-9-]+$", var.folder))
+    error_message = "Use lowercase letters, digits and dashes."
+  }
+}

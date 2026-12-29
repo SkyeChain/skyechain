@@ -8,5 +8,5 @@ blkid "${disk}" || mkfs.xfs "${disk}"
 mkdir -p /mnt/skyechain
 echo "${disk} /mnt/skyechain xfs defaults,noatime 0 2" >> /etc/fstab
 mount /mnt/skyechain
-install -d -o 65532 -g 65532 -m 700 /mnt/skyechain/node
+install -d -o 65532 -g 65532 -m 700 /mnt/skyechain/${folder}
 echo "ECS_CLUSTER=${cluster}" >> /etc/ecs/ecs.config

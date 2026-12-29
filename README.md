@@ -52,3 +52,8 @@ A security fix comes with a test that fails without it.
 ## Found a hole?
 
 Please report it privately: **Security → Report a vulnerability** on this repository, not a public issue.
+
+## License
+
+[MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE), whichever you prefer. Whatever you send in for this repository is under
+both, unless you say otherwise. The game's art and window are not part of it.

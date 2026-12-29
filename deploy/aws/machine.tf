@@ -32,6 +32,7 @@ resource "aws_instance" "node" {
   user_data_replace_on_change = true
   user_data = templatefile("${path.module}/start.sh.tftpl", {
     cluster = aws_ecs_cluster.node.name
+    folder  = var.folder
     disk    = "/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_${replace(aws_ebs_volume.data.id, "-", "")}"
   })
 
