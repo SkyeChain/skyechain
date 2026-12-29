@@ -1,0 +1,6 @@
+.terraform/
+*.tfstate*
+*.plan
+.env
+node.tfvars
+node.s3.tfbackend

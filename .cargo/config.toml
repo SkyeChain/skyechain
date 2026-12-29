@@ -1,0 +1,15 @@
+# Every node must do identical curve maths. Older curve25519-dalek has a faulty AVX-512 backend
+# (RUSTSEC-2026-0620), so all of them use the portable one. src/lib.rs refuses to build without this.
+[build]
+rustflags = ["--cfg", "curve25519_dalek_backend=\"serial\""]
+rustdocflags = ["--cfg", "curve25519_dalek_backend=\"serial\""]
+
+# Here and not in Cargo.toml, because the game builds this folder as part of its own workspace.
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "debuginfo"
+overflow-checks = true # consensus code must stop, not wrap
+
+[profile.dev.package."*"]
+opt-level = 2 # argon2 and crypto are unusable unoptimised

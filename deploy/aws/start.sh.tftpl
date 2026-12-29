@@ -1,0 +1,12 @@
+#!/bin/bash
+# Runs once, before the ECS agent. If the disk is missing the machine never joins the cluster, so the
+# node cannot start on an empty folder and found a realm by mistake.
+set -euo pipefail
+for _ in $(seq 120); do [ -e "${disk}" ] && break; sleep 5; done
+# mkfs.xfs refuses a disk that already holds a filesystem.
+blkid "${disk}" || mkfs.xfs "${disk}"
+mkdir -p /mnt/skyechain
+echo "${disk} /mnt/skyechain xfs defaults,noatime 0 2" >> /etc/fstab
+mount /mnt/skyechain
+install -d -o 65532 -g 65532 -m 700 /mnt/skyechain/node
+echo "ECS_CLUSTER=${cluster}" >> /etc/ecs/ecs.config

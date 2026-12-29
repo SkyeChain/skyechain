@@ -1,0 +1,22 @@
+# One node for one signer. Fill in .env first; deploy/README.md explains it.
+name: skyechain
+services:
+  node:
+    image: skyechain-node
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    command: --join ${JOIN:?set JOIN in .env} --hunt ${NAME:?set NAME in .env} --stake 1000 ${PEERS:-}
+    environment:
+      SKYECHAIN_PASSPHRASE: ${PASSPHRASE:?set PASSPHRASE in .env}
+    ports: ["26656:26656", "26657:26657"]
+    # The wallet, the node keys and the ledger. Never start a second node on a copy of it.
+    volumes: ["data:/data"]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      options: { max-size: 10m, max-file: "3" }
+volumes:
+  data:

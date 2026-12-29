@@ -1,0 +1,4 @@
+[advisories]
+# curve25519-dalek 4 comes with schnorrkel, which has no release on dalek 5. Only the AVX-512 backend is
+# affected, and src/lib.rs makes any build with a backend other than "serial" fail. Drop when schnorrkel moves.
+ignore = ["RUSTSEC-2026-0620"]

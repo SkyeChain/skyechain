@@ -1,0 +1,3 @@
+bucket = "your-state-bucket"
+key    = "skyechain-node/terraform.tfstate"
+region = "eu-central-1"
