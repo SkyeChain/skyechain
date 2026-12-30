@@ -5,6 +5,17 @@ rules, the consensus code and the node. The game window is a separate program th
 
 It is open so that players and signers can read the rules they play by, build the node themselves and try to break it.
 
+## How it works
+
+```mermaid
+flowchart LR
+    A["You act in the game.<br/>Your node signs it."] --> B["A signer puts it<br/>into a block"]
+    B --> C["More than 2/3 of the<br/>signers check and agree"]
+    C --> D["It is final. Every node<br/>checks it again."]
+```
+
+**[See how it works, in pictures](docs/how-it-works.md):** hunting, luck, trading, signers and what stops a cheat. No technical knowledge needed.
+
 ## Run a node
 
     cargo build --release
