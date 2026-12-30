@@ -9,6 +9,7 @@ pub mod hunt;
 pub mod join;
 pub mod keys;
 pub mod node;
+mod pace;
 pub mod rules;
 pub mod state;
 pub mod types;

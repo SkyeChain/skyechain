@@ -8,11 +8,11 @@ use eyre::{eyre, Result};
 use malachite::app::config::{
     ConsensusConfig, DiscoveryConfig, GossipSubConfig, NodeConfig, P2pConfig, ProtocolNames, PubSubProtocol, ValuePayload, ValueSyncConfig,
 };
-use malachite::app::engine::host::{HeightParams, SyncedValueOutcome};
+use malachite::app::engine::host::SyncedValueOutcome;
 use malachite::app::engine::network::{NetworkIdentity, PersistentPeerError};
 use malachite::app::streaming::{StreamContent, StreamId, StreamMessage};
 use malachite::app::types::codec::Codec;
-use malachite::app::types::core::{LinearTimeouts, Round, Validity};
+use malachite::app::types::core::{Round, Validity};
 use malachite::app::types::sync::RawDecidedValue;
 use malachite::app::types::{Keypair, LocallyProposedValue, ProposedValue};
 use malachite::{
@@ -24,6 +24,7 @@ use tokio::sync::mpsc;
 use crate::bft::*;
 use crate::chain::{now_ms, Chain};
 use crate::keys::{NodeKeys, Wallet};
+use crate::pace::Pace;
 use crate::rules::*;
 use crate::types::*;
 
@@ -224,11 +225,6 @@ async fn announce(
     }
 }
 
-fn params(c: &Chain) -> HeightParams<Ctx> {
-    let timeouts = LinearTimeouts { propose: Duration::from_secs(3), max_timeout: Duration::from_secs(20), ..Default::default() };
-    HeightParams::new(c.set.clone(), timeouts, Some(Duration::from_secs(BLOCK_SECONDS)))
-}
-
 fn proposed(sb: &SignedBlock, validity: Validity) -> ProposedValue<Ctx> {
     ProposedValue {
         height: Height(sb.block.height),
@@ -241,10 +237,11 @@ fn proposed(sb: &SignedBlock, validity: Validity) -> ProposedValue<Ctx> {
 }
 
 /// Check a block for voting. `None` means it is not even worth voting against.
-fn judge(c: &mut Chain, sb: &SignedBlock) -> Result<Option<ProposedValue<Ctx>>> {
+fn judge(c: &mut Chain, pace: &mut Pace, sb: &SignedBlock) -> Result<Option<ProposedValue<Ctx>>> {
     match c.check(sb, true) {
         Ok(()) => {
             c.save_draft(sb)?;
+            pace.saw(sb.block.height);
             Ok(Some(proposed(sb, Validity::Valid)))
         }
         Err(e) => {
@@ -259,6 +256,7 @@ async fn run(node: Node, mut ch: Channels<Ctx>) -> Result<()> {
     // Blocks for the next height that arrived before we finished this one.
     // At most one per validator, so nobody can crowd out the rest.
     let mut early: Vec<SignedBlock> = vec![];
+    let mut pace = Pace::default();
 
     while let Some(msg) = ch.consensus.recv().await {
         // Collected here because nothing may be awaited while the ledger is locked.
@@ -266,7 +264,7 @@ async fn run(node: Node, mut ch: Channels<Ctx>) -> Result<()> {
         match msg {
             AppMsg::ConsensusReady { reply } => {
                 let c = node.chain();
-                let _ = reply.send((Height(c.meta.height + 1), params(&c)));
+                let _ = reply.send((Height(c.meta.height + 1), pace.params(&c)));
             }
 
             AppMsg::StartedRound { height, round, reply_value, .. } => {
@@ -274,7 +272,7 @@ async fn run(node: Node, mut ch: Channels<Ctx>) -> Result<()> {
                 c.round = round.as_u32().unwrap_or(0);
                 for sb in std::mem::take(&mut early) {
                     if sb.block.height == height.0 {
-                        judge(&mut c, &sb)?;
+                        judge(&mut c, &mut pace, &sb)?;
                     }
                 }
                 let known = c.drafts().into_iter().filter(|d| d.block.height == height.0 && Round::new(d.block.round) == round);
@@ -301,6 +299,7 @@ async fn run(node: Node, mut ch: Channels<Ctx>) -> Result<()> {
                             c.check(&sb, false)?;
                         }
                         c.save_draft(&sb)?;
+                        pace.saw(height.0);
                         sb
                     }
                 };
@@ -331,7 +330,7 @@ async fn run(node: Node, mut ch: Channels<Ctx>) -> Result<()> {
                                 keeps.admit(Height(sb.block.height), Round::new(*round), id);
                             }
                             if keeps.admit(Height(sb.block.height), Round::new(sb.block.round), &sb.block.id()) {
-                                answer = judge(&mut c, &sb)?;
+                                answer = judge(&mut c, &mut pace, &sb)?;
                             }
                         } else if sb.block.height == c.meta.height + 2
                             && early.iter().all(|e| e.block.proposer != sb.block.proposer)
@@ -382,7 +381,7 @@ async fn run(node: Node, mut ch: Channels<Ctx>) -> Result<()> {
                         c.add_evidence(Evidence::Proposals(a.clone(), b.clone()));
                     }
                 }
-                let _ = reply.send(params(&c));
+                let _ = reply.send(pace.params(&c));
             }
 
             AppMsg::ProcessSyncedValue { height, value_bytes, certificate_value_id, reply, .. } => {
@@ -395,6 +394,7 @@ async fn run(node: Node, mut ch: Channels<Ctx>) -> Result<()> {
                     Ok(sb) if sb.block.id() == certificate_value_id => match c.check(&sb, false) {
                         Ok(()) => {
                             c.save_draft(&sb)?;
+                            pace.saw(height.0);
                             SyncedValueOutcome::Verdict(proposed(&sb, Validity::Valid))
                         }
                         Err(e) => {

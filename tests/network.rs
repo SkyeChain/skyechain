@@ -7,13 +7,15 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use malachite::app::types::core::Round;
 use malachite::app::types::Keypair;
-use skyechain::bft::Part;
+use skyechain::bft::{Height, Part};
 use skyechain::chain::{now_ms, Chain};
 use skyechain::exec::k_acc;
 use skyechain::join::Launch;
 use skyechain::keys::{NodeKeys, Wallet};
 use skyechain::node::{self, Options};
+use skyechain::rules::MIN_AUCTION;
 use skyechain::state::Overlay;
 use skyechain::types::{Account, Action, Founder, Genesis, Motion, Tx};
 
@@ -46,6 +48,10 @@ impl Peer {
             }
         });
         self.child = Some(child);
+    }
+    fn signal(&self, name: &str) {
+        let pid = self.child.as_ref().unwrap().id().to_string();
+        assert!(Command::new("kill").args([&format!("-{name}"), &pid]).status().unwrap().success());
     }
     /// Like pulling the plug: no chance to save anything.
     fn kill(&mut self) {
@@ -231,22 +237,65 @@ fn a_cloned_validator_is_caught_and_slashed() {
     // validator 3 signs two different blocks and votes every time it matters.
     let (_root, p, node, _rt) = clone_validator(ports(27300), [99; 32]);
     let t = Instant::now();
+    let mut ready = 0;
     let v = loop {
-        std::thread::sleep(Duration::from_secs(1));
-        let (v, h) = {
+        std::thread::sleep(Duration::from_millis(50));
+        let (v, h, turn) = {
             let c = node.chain();
-            (c.validator(&wallet(3).addr).unwrap(), c.meta.height)
+            let h = c.meta.height;
+            let turn = c.set.proposer(Height(h + 1), Round::new(0)).address.0 == keys(3).address();
+            (c.validator(&wallet(3).addr).unwrap(), h, turn)
         };
         if v.banned {
             println!("slashed from 100000 to {} at height {h}", v.stake);
             break v;
         }
+        if turn && ready <= h {
+            // Two copies in step agree, because the later one repeats the block it hears from the other, and that
+            // harms nobody. Holding both back until their turn has come makes each speak before it can listen.
+            std::thread::sleep(Duration::from_secs(3));
+            let held = node.chain();
+            p[3].signal("STOP");
+            std::thread::sleep(Duration::from_millis(1500));
+            p[3].signal("CONT");
+            drop(held);
+        }
+        ready = h + 1;
         assert!(t.elapsed().as_secs() < 200, "never caught, height {h}, {} peers", node.status().peers);
     };
     assert_eq!(v.stake, 50_000);
     let h = p[0].height();
     p[0].wait_for(h + 3, 90);
     assert_agreement(&[&p[0], &p[1], &p[2]]);
+}
+
+/// Player 1 loots something and auctions it to player 2, who swaps it for gold with player 3. Each uses their own node.
+fn trade_between(nodes: &[node::Node], until: &dyn Fn(&str, &dyn Fn() -> bool)) {
+    let purse = |i: u8| nodes[0].chain().account(&wallet(i).addr).unwrap();
+    let all = |ok: &dyn Fn(&Chain) -> bool| nodes.iter().all(|n| ok(&n.chain()));
+    let act = |i: u8, a: Action| nodes[i as usize].act(&wallet(i), a).unwrap();
+    skyechain::hunt::spawn(nodes[1].clone(), wallet(1));
+    until("player 1 finds something", &|| !purse(1).bag.is_empty());
+    let asset = purse(1).bag[0];
+    let holds = |c: &Chain, i: u8| c.account(&wallet(i).addr).unwrap().bag.contains(&asset);
+
+    act(1, Action::Auction { asset, min: 10, buyout: 50, secs: MIN_AUCTION });
+    until("it is up for auction", &|| all(&|c| c.auctions().len() == 1 && !holds(c, 1)));
+    let auction = nodes[2].chain().auctions()[0].id;
+    let before = purse(2).gold;
+    act(2, Action::Bid { auction, gold: 50 });
+    until("player 2 buys it", &|| all(&|c| c.auctions().is_empty() && holds(c, 2)));
+    // Making a block meanwhile earns them a little.
+    assert!(purse(2).gold < before - 30, "it was free");
+
+    let to = Some(wallet(3).addr);
+    act(2, Action::Offer { to, give: vec![asset], give_gold: 0, want: vec![], want_gold: 80 });
+    until("player 2 offers it to player 3", &|| all(&|c| c.offers().len() == 1 && !holds(c, 2)));
+    let offer = nodes[3].chain().offers()[0].id;
+    let before = purse(3).gold;
+    act(3, Action::Accept(offer));
+    until("player 3 accepts", &|| all(&|c| c.offers().is_empty() && holds(c, 3) && !holds(c, 1) && !holds(c, 2)));
+    assert!(purse(3).gold < before - 60, "it was free");
 }
 
 /// The way a real realm grows: one founder, then invited players who take their seats together.
@@ -296,6 +345,11 @@ fn a_founder_votes_in_the_other_signers() {
     until("four sign", &|| nodes.iter().all(|n| n.chain().set.list.len() == 4));
     let h = nodes[0].chain().meta.height;
     until("ten more blocks", &|| nodes.iter().all(|n| n.chain().meta.height >= h + 10));
+    for i in 0..4 {
+        let v = nodes[0].chain().validator(&wallet(i).addr).unwrap();
+        assert!(v.skips.is_empty(), "signer {i} was here and still lost turns at {:?}, four sign since {h}", v.skips);
+    }
+    trade_between(&nodes, &until);
     // A fifth player joins with a code from when the founder was alone, and with today's.
     let opt = Options { dir: root.path().into(), port: port(0), peers: vec![], local: true, archive: true };
     skyechain::join::serve(nodes[0].clone(), wallet(0), &opt).unwrap();
