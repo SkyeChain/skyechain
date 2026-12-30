@@ -275,7 +275,13 @@ fn trade_between(nodes: &[node::Node], until: &dyn Fn(&str, &dyn Fn() -> bool)) 
     let all = |ok: &dyn Fn(&Chain) -> bool| nodes.iter().all(|n| ok(&n.chain()));
     let act = |i: u8, a: Action| nodes[i as usize].act(&wallet(i), a).unwrap();
     skyechain::hunt::spawn(nodes[1].clone(), wallet(1));
-    until("player 1 finds something", &|| !purse(1).bag.is_empty());
+    // One hunt a minute, and a bit over half of them find an item: three in a row can come up empty.
+    let t = Instant::now();
+    while purse(1).bag.is_empty() {
+        assert!(t.elapsed().as_secs() < 900, "nothing found in {} kills", purse(1).kills);
+        std::thread::sleep(Duration::from_millis(300));
+    }
+    println!("{:>3} s: player 1 finds something after {} kills", t.elapsed().as_secs(), purse(1).kills);
     let asset = purse(1).bag[0];
     let holds = |c: &Chain, i: u8| c.account(&wallet(i).addr).unwrap().bag.contains(&asset);
 
