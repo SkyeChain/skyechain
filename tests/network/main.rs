@@ -19,6 +19,8 @@ use skyechain::rules::MIN_AUCTION;
 use skyechain::state::Overlay;
 use skyechain::types::{Account, Action, Founder, Genesis, Motion, Tx};
 
+mod lost;
+
 type Heights = Arc<Mutex<BTreeMap<u64, String>>>;
 
 struct Peer {

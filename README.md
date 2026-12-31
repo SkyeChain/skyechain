@@ -46,6 +46,8 @@ it sign twice, and that burns half your stake.
 - Signers who control 1/3 of the votes can halt the realm; more than 2/3 can rewrite it. The founder signs alone until four
   signers are ready, and until then the realm is only as honest as its founder, who could also foresee loot rolls.
 - The realm pauses while 1/3 or more of the signers are offline. Several nodes of one owner count as one.
+- A node whose connections die on its side alone is not heard until the others give up on them too. It keeps
+  connecting again, but a signer may be out of the set for a while and then asks to come back.
 - Joining trusts the join code, not the host: get it from someone you trust. More than 1/3 of the signers it names could
   together show a newcomer a false state. With `--full-sync` every block after the first is checked.
 - A block's proposer can skip its turn to dodge an unlucky roll. Repeat offenders lose their seat, which limits the cheat and does
