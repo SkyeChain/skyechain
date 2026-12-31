@@ -69,9 +69,9 @@ impl View {
         json!({
             "address": hex(&a.addr), "name": a.name, "gold": a.gold, "xp": a.xp, "level": guild_level(a.xp),
             "stage": a.stage, "best": a.best, "kills": a.kills, "claims": a.claims, "actions": a.nonce,
-            "talents": TALENT_INFO.iter().zip(a.talents).filter(|(_, n)| *n > 0)
-                .map(|(t, n)| json!({ "talent": t.name, "rank": n, "of": t.ranks })).collect::<Value>(),
-            "points": codex.points(a), "monsters": codex.all_stars(a.best),
+            "talents": (0..ALL_TALENTS).filter(|t| a.talents[*t] > 0)
+                .filter_map(|t| title(t).map(|(name, of)| json!({ "talent": name, "rank": a.talents[t], "of": of }))).collect::<Value>(),
+            "points": codex.points(a, self.meta.rules), "monsters": codex.all_stars(a.best),
             "met": codex.heroes_met(), "designs": codex.designs_found(),
             "tickets": a.has(TICKET),
             "shards": THEME_NAMES.iter().zip(0..).map(|(n, g)| json!({ "realm": n, "count": a.has(g) })).collect::<Value>(),

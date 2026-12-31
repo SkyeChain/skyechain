@@ -54,24 +54,49 @@ pub const K_PREV_SET: &[u8] = b"set-prev";
 
 /// What a hero is worth in a fight, with everything worn.
 pub fn hero_power(s: &impl Read, h: &Hero) -> u64 {
+    armed(s, h, 0)
+}
+/// `sets` is added to the bonus for wearing one, in tenths of a percent.
+fn armed(s: &impl Read, h: &Hero, sets: i64) -> u64 {
     let gear: Vec<Item> = h.gear.iter().flatten().filter_map(|id| s.get(k_id("i/", *id))).collect();
-    (h.power() + gear.iter().map(Item::power).sum::<u64>()) * (100 + set_bonus(&gear)) / 100
+    let set = match set_bonus(&gear) {
+        0 => 0,
+        set => 10 * set as i64 + sets,
+    };
+    finely(h.power() + gear.iter().map(Item::power).sum::<u64>(), set)
 }
 
 pub fn team(s: &impl Read, a: &Account) -> Team {
-    let mut t = Team::default();
+    let (mut t, mut best, mut arms) = (Team::default(), 0, vec![]);
+    let sets = a.boon(Boon::Sets);
     for h in a.party.iter().flatten().filter_map(|id| s.get::<Hero>(k_id("h/", *id))) {
-        t.power += hero_power(s, &h);
+        let weapon = h.info().weapon;
+        let power = finely(armed(s, &h, sets), a.boon(Boon::Weapon(weapon)));
+        t.power += power;
+        best = best.max(power);
+        arms.push(weapon);
         let (perk, pct) = h.perk();
         t.perks[perk as usize] += pct;
     }
-    t.perks[Perk::Might as usize] += a.talent(Talent::Drill) + a.talent(Talent::Warlord);
-    t.perks[Perk::Fortune as usize] += a.talent(Talent::CoinSense);
-    t.perks[Perk::Wisdom as usize] += a.talent(Talent::OldStories);
-    t.perks[Perk::Luck as usize] += a.talent(Talent::KeenEyes);
+    t.power = t.power + finely(best, a.boon(Boon::Champion)) - best;
+    let full = arms.len() == PARTY;
+    arms.sort();
+    arms.dedup();
+    let mut add = |perk: Perk, n: i64| {
+        let p = &mut t.perks[perk as usize];
+        *p = p.saturating_add_signed(n);
+    };
+    let kin = if full && arms.len() == 1 { a.boon(Boon::Kin) } else { 0 };
+    add(Perk::Fortune, a.talent(Talent::CoinSense));
+    add(Perk::Wisdom, a.talent(Talent::OldStories));
+    add(Perk::Luck, a.talent(Talent::KeenEyes));
     // Heroes give half of this perk against bosses, a talent all of it.
-    t.perks[Perk::Slayer as usize] += 2 * a.talent(Talent::Giantslayer);
-    t.power = t.power * (100 + t.perks[Perk::Might as usize]) / 100;
+    add(Perk::Slayer, 2 * a.talent(Talent::Giantslayer) + a.boon(Boon::Slayer) / 5);
+    // This one can drop below zero.
+    let whole = t.perks[Perk::Might as usize] as i64 + a.talent(Talent::Drill) + a.talent(Talent::Warlord);
+    let might = 10 * whole + a.boon(Boon::Might) + arms.len() as i64 * a.boon(Boon::Variety) + kin;
+    t.power = finely(t.power, might);
+    t.perks[Perk::Might as usize] = might.max(0) as u64 / 10;
     t
 }
 

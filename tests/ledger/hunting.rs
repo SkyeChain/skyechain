@@ -200,7 +200,7 @@ fn progression() {
         println!("tries bosses from {odds}%, crafts: {crafts}, {hours} hours a day");
         let w = World::new();
         let p = wallet(2);
-        let mut e = Exec::new(&w.c.state, w.c.meta.clone());
+        let mut e = Exec::new(&w.c.state, Meta { rules: RULES, ..w.c.meta.clone() });
         let mut nonce = 0;
         let start = e.meta.time_ms;
         let mut act = |e: &mut Exec<_>, a: Action| {
@@ -286,7 +286,7 @@ fn progression() {
             }
             // Power first, then whatever is open.
             let codex: Codex = e.s.get(k_codex(&p.addr)).unwrap_or_default();
-            for t in [0, 4, 1].into_iter().chain(0..TALENTS as u8) {
+            for t in [0, 4, 1].into_iter().chain(0..=u8::MAX) {
                 while act(&mut e, Action::Learn(t)).is_ok() {}
             }
             let a: Account = e.s.get(k_acc(&p.addr)).unwrap();
@@ -330,7 +330,7 @@ fn progression() {
                     .map(|h| format!("{}{} ", RANK_NAMES[h.rank as usize], h.level()))
                     .collect();
                 println!(
-                    "seed {seed} after {:>5.1}h: stage {:>3} power {:>6}/{:<6} gold {:>8} shards {:?} heroes {} [{}] points {} (level {}, stars {}, met {}, gear {})",
+                    "seed {seed} after {:>5.1}h: stage {:>3} power {:>6}/{:<6} gold {:>8} shards {:?} heroes {} [{}] points {} spent {} (level {}, stars {}, met {}, gear {})",
                     step as f32 / 6.0,
                     a.best,
                     t.power,
@@ -339,7 +339,8 @@ fn progression() {
                     (0..THEMES as u8).map(|t| a.has(t)).collect::<Vec<_>>(),
                     a.heroes.len(),
                     ranks.trim(),
-                    codex.points(&a),
+                    codex.points(&a, RULES),
+                    a.spent(),
                     guild_level(a.xp),
                     codex.all_stars(a.best),
                     codex.heroes_met(),

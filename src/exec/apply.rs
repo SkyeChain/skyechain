@@ -44,13 +44,14 @@ impl<R: Read> Exec<'_, R> {
                 }
                 let least = team(&self.s, &a).weakest(&a.hunt);
                 let perk = |p: Perk| 100 + least.perks[p as usize];
-                let tonics = a.sip(*secs);
+                let stronger = a.boon(Boon::Tonics);
+                let tonics = a.sip(*secs).map(|pct| more(pct, stronger));
                 let n = kills(*secs, least.power * (100 + tonics[0]) / 100, a.stage);
                 let gold = n * gold_per_kill(a.stage) * (perk(Perk::Fortune) + tonics[1]) / 100;
                 let xp = n * xp_per_kill(a.stage) * (perk(Perk::Wisdom) + tonics[2]) / 100;
                 let (lucky, theme) = (n * (perk(Perk::Luck) + tonics[3]) / 100, theme_of(a.stage));
-                let shards = shards(n) * (100 + a.talent(Talent::CarefulHands)) / 100;
-                let noted = n * (100 + a.talent(Talent::FieldNotes)) / 100;
+                let shards = more(shards(n), a.talent(Talent::CarefulHands));
+                let noted = more(n, a.talent(Talent::FieldNotes));
                 self.note(&me, |c| c.hunted(realm_of(a.stage), noted));
                 a.hunt_from += secs;
                 a.claims += 1;
@@ -128,7 +129,7 @@ impl<R: Read> Exec<'_, R> {
                 a.spend(TICKET, free)?;
                 pay(&mut a, gold)?;
                 self.burn(gold);
-                self.pending(me, Roll::Summon { n: *n, floor: a.talent(Talent::Legends) as u8 });
+                self.pending(me, Roll::Summon { n: *n, floor: a.summon_floor() });
             }
             Action::Ascend { hero, food } => {
                 let mut h = self.hero(&a, *hero)?;
@@ -148,8 +149,9 @@ impl<R: Read> Exec<'_, R> {
                 if ascend_needs_kin(h.rank) && !kin {
                     return Err("from rank A, one of them must wield the same weapon");
                 }
-                pay(&mut a, ascend_fee(h.rank))?;
-                self.burn(ascend_fee(h.rank));
+                let fee = a.ascend_fee(h.rank);
+                pay(&mut a, fee)?;
+                self.burn(fee);
                 h.rank += 1;
                 self.save_hero(&h);
                 self.events.push(Event::Ascended { who: me, hero: h });
@@ -161,7 +163,7 @@ impl<R: Read> Exec<'_, R> {
                 }
                 for id in food {
                     let f = self.dismiss(&mut a, *id)?;
-                    h.xp += soul_xp(f.rank) + f.xp * 8 / 10;
+                    h.xp += a.soul_xp(&f);
                     self.s.del(k_id("h/", *id));
                 }
                 self.save_hero(&h);
@@ -183,21 +185,21 @@ impl<R: Read> Exec<'_, R> {
                 if rarity as usize + 1 >= RARITIES {
                     return Err("mythic items cannot be forged further");
                 }
-                pay(&mut a, forge_fee(rarity))?;
-                self.burn(forge_fee(rarity));
+                let fee = a.forge_fee(rarity);
+                pay(&mut a, fee)?;
+                self.burn(fee);
                 self.pending(me, Roll::Forge { rarity: rarity + 1, parts, level: levels.div_ceil(3) });
             }
             Action::Craft { kind, theme, tier } => {
-                let (Some((shards, gold)), true) = (CRAFT_COST.get(*tier as usize), (*kind as usize) < TYPES && (*theme as usize) < THEMES)
-                else {
+                let (Some((shards, gold)), true) = (a.craft_cost(*tier), (*kind as usize) < TYPES && (*theme as usize) < THEMES) else {
                     return Err("no such recipe");
                 };
-                a.spend(*theme, *shards)?;
+                a.spend(*theme, shards)?;
                 if let Some((good, n)) = craft_extra(*tier, *theme, a.best) {
                     a.spend(good, n)?;
                 }
-                pay(&mut a, *gold)?;
-                self.burn(*gold);
+                pay(&mut a, gold)?;
+                self.burn(gold);
                 self.pending(me, Roll::Craft { kind: *kind, theme: *theme, tier: *tier, level: a.best });
             }
             Action::Upgrade(id) => {
@@ -380,7 +382,7 @@ impl<R: Read> Exec<'_, R> {
             Action::Pack { good, count } => self.pack(&mut a, *good, *count)?,
             Action::Unpack(id) => self.unpack(&mut a, *id)?,
             Action::Learn(t) => {
-                a.may_learn(*t, &self.codex(&me))?;
+                a.may_learn(*t, &self.codex(&me), self.meta.rules)?;
                 a.talents[*t as usize] += 1;
             }
             Action::Forget => {

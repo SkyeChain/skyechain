@@ -49,7 +49,7 @@ pub fn audit(s: &impl Read) -> Result<()> {
             bail!("{} has a stranger in the party", a.name);
         }
         let codex: Codex = s.get(k_codex(&a.addr)).unwrap_or_default();
-        if !codex.sound() || a.spent() > codex.points(a) || a.talents.iter().zip(&TALENT_INFO).any(|(n, t)| *n > t.ranks) {
+        if !codex.sound() || a.spent() > codex.points(a, meta.rules) || !a.talents.sound() {
             bail!("{} knows more than there is", a.name);
         }
     }

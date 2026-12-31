@@ -13,7 +13,8 @@ impl<R: Read> Exec<'_, R> {
                     for item in rng.drops(kills, stage) {
                         self.loot(p.addr, item, false);
                     }
-                    self.found(p.addr, rng.goods(kills, stage));
+                    let found = more(kills, self.acc(&p.addr).unwrap().boon(Boon::Materials));
+                    self.found(p.addr, rng.goods(found, stage));
                 }
                 Roll::Boss { stage, chance } => {
                     // After a slow spell a second challenge can be waiting; a boss only falls once.
@@ -27,7 +28,9 @@ impl<R: Read> Exec<'_, R> {
                         a.best = stage + 1;
                         self.save(&a);
                         let (rare, trophy) = (material(realm_of(stage), 1), material(realm_of(stage), 2));
-                        self.found(p.addr, vec![(theme_of(stage) as u8, BOSS_SHARDS), (TICKET, 1), (rare, 2), (trophy, 1)]);
+                        let shards = more(BOSS_SHARDS, a.boon(Boon::BossShards));
+                        let trophies = 1 + a.boon(Boon::Trophies) as u64;
+                        self.found(p.addr, vec![(theme_of(stage) as u8, shards), (TICKET, 1), (rare, 2), (trophy, trophies)]);
                         for _ in 0..=a.talent(Talent::TreasureHunters) {
                             self.loot(p.addr, rng.boss_drop(stage), false);
                         }

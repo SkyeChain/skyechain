@@ -179,37 +179,38 @@ fn crates_carry_goods_through_the_market() {
 #[test]
 fn an_upgrade_starts_at_its_block_and_stops_old_programs() {
     let mut w = World::start(false);
+    w.c.knows = FIRST_RULES;
     let vote = |rules| Action::Vote { motion: Motion::Upgrade(rules), yes: true };
-    assert!(err(w.act(&wallet(2), vote(RULES + 1))).contains("no such player"));
-    for rules in [0, RULES, RULES + 2, u16::MAX] {
+    assert!(err(w.act(&wallet(2), vote(FIRST_RULES + 1))).contains("no such player"));
+    for rules in [0, FIRST_RULES, FIRST_RULES + 2, u16::MAX] {
         assert!(err(w.act(&wallet(1), vote(rules))).contains("next rules"));
     }
     // Only a signer whose program has them asks for new rules, and only once.
     let me = wallet(1).addr;
     assert_eq!(w.c.upgrade_to_ask(&me), None);
-    w.c.knows = RULES + 1;
-    assert_eq!((w.c.upgrade_to_ask(&me), w.c.upgrade_to_ask(&wallet(2).addr)), (Some(RULES + 1), None));
-    w.act(&wallet(1), vote(RULES + 1)).unwrap();
+    w.c.knows = FIRST_RULES + 1;
+    assert_eq!((w.c.upgrade_to_ask(&me), w.c.upgrade_to_ask(&wallet(2).addr)), (Some(FIRST_RULES + 1), None));
+    w.act(&wallet(1), vote(FIRST_RULES + 1)).unwrap();
     assert_eq!(w.c.upgrade_to_ask(&me), None);
-    w.c.knows = RULES;
-    assert_eq!(w.c.meta.upgrade, Some((RULES + 1, w.c.meta.height + UPGRADE_NOTICE)));
-    assert!(err(w.act(&wallet(1), vote(RULES + 1))).contains("next rules"));
+    w.c.knows = FIRST_RULES;
+    assert_eq!(w.c.meta.upgrade, Some((FIRST_RULES + 1, w.c.meta.height + UPGRADE_NOTICE)));
+    assert!(err(w.act(&wallet(1), vote(FIRST_RULES + 1))).contains("next rules"));
 
     // Bring it closer than two days.
     let from = w.c.meta.height + 3;
-    w.c.meta.upgrade = Some((RULES + 1, from));
+    w.c.meta.upgrade = Some((FIRST_RULES + 1, from));
     w.c.force_state([(K_META.to_vec(), Some(borsh::to_vec(&w.c.meta).unwrap()))].into());
     w.wait(1);
     w.wait(1);
-    assert_eq!((w.c.meta.height + 1, w.c.meta.rules), (from, RULES));
+    assert_eq!((w.c.meta.height + 1, w.c.meta.rules), (from, FIRST_RULES));
     // An old program neither makes that block nor accepts it from others.
     assert!(w.c.build(0, &w.keys).is_err_and(|e| format!("{e:#}").contains("knows them up to")));
-    w.c.knows = RULES + 1;
+    w.c.knows = FIRST_RULES + 1;
     let b = w.draft(vec![]);
     let sb = w.sign(b);
-    w.c.knows = RULES;
+    w.c.knows = FIRST_RULES;
     assert!(w.c.check(&sb, false).is_err_and(|e| format!("{e:#}").contains("knows them up to")));
-    w.c.knows = RULES + 1;
+    w.c.knows = FIRST_RULES + 1;
     w.finish(sb).unwrap();
-    assert_eq!((w.c.meta.rules, w.c.meta.upgrade), (RULES + 1, None));
+    assert_eq!((w.c.meta.rules, w.c.meta.upgrade), (FIRST_RULES + 1, None));
 }

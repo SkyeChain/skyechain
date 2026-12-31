@@ -8,10 +8,12 @@ mod goods;
 mod heroes;
 mod realms;
 mod talents;
+mod tree;
 pub use goods::*;
 pub use heroes::*;
 pub use realms::*;
 pub use talents::*;
+pub use tree::*;
 
 /// Heroes wear one weapon, helm, armor, boots and charm.
 pub const SLOTS: usize = 5;
@@ -88,7 +90,10 @@ const MAX_DROPS: u64 = 24;
 /// The newest rules this program can follow. A realm changes to the next ones when its signers vote for it, so
 /// anything that would change what an old block did must look at `Meta::rules` first.
 /// shortcut: with open staking nobody votes, so rules can only change before that. Add a vote by stake to lift it.
-pub const RULES: u16 = 1;
+pub const RULES: u16 = 2;
+/// What every ledger starts with, so that replaying a realm from its first block gives what it gave then.
+/// shortcut: a new realm needs a vote and two days for the newest. Put the rules in the genesis to lift it.
+pub const FIRST_RULES: u16 = 1;
 /// Blocks between that vote and the change: two days, to get the new program.
 pub const UPGRADE_NOTICE: u64 = 2 * 86_400 / BLOCK_SECONDS;
 
@@ -145,6 +150,8 @@ const RARITY_PCT: [u64; RARITIES] = [100, 135, 180, 240, 320, 430];
 /// Gear grows with the stage it drops on, so the curve must not outrun it. In the `progression` test, hunting day
 /// and night while crafting, brewing and trying every boss reached 1151 to 1546 in 7 days and 5234 to 6694 in
 /// 60 (3 seeds), and 1504 to 1906 in 60 days of 4 hours. Never crafting and waiting for even odds: 509 and 1113 in 60.
+/// With the great tree (rules 2), same test: 1415 to 1702 in 7 days, 7381 to 8585 in 30 and the last stage before 60;
+/// 2078 to 2510 in 60 days of 4 hours. Points for the tree by then: 1411 to 1520, and 220 to 250, of 1566.
 pub fn stage_req(stage: u32) -> u64 {
     if stage > 100 {
         let s = stage as u64;

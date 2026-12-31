@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use borsh::{BorshDeserialize, BorshSerialize};
 use malachite_ed25519::{PrivateKey, PublicKey, Signature};
 
-use crate::rules::{Crate, Hero, Item, PARTY, PERKS, TALENTS, TONICS};
+use crate::rules::{Crate, Hero, Item, Talents, PARTY, PERKS, TONICS};
 use crate::state::{address, sha, Addr, Hash};
 
 #[derive(Clone, Debug, Default, PartialEq, BorshSerialize, BorshDeserialize)]
@@ -37,8 +37,8 @@ pub struct Account {
     pub tonics: [(u64, u64); TONICS],
     /// Points added to the next boss challenge.
     pub draught: u64,
-    /// Ranks learned of each talent.
-    pub talents: [u8; TALENTS],
+    /// Must stay last, see there.
+    pub talents: Talents,
 }
 
 impl Account {
