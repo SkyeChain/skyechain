@@ -156,7 +156,7 @@ fn random_play(open: bool) {
                 31 | 32 => Action::Use { good: good(&mut r), on: pick(&mut r, &a) },
                 33 => Action::Pack { good: good(&mut r), count: r.below(6) },
                 34 | 35 => Action::Unpack(crates.get(r.below(crates.len().max(1) as u64) as usize).map_or(item, |c| c.id)),
-                36..40 => Action::Learn(r.below(TALENTS as u64 + 1) as u8),
+                36..40 => Action::Learn(r.below(256) as u8),
                 40 => Action::Forget,
                 25 | 26 if !open => {
                     let c: Council = e.s.get(K_COUNCIL).unwrap();

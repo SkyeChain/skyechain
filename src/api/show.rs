@@ -109,7 +109,7 @@ impl View {
             Action::Use { good, on } => ("Use", json!({ "good": good_name(*good), "on": (*on > 0).then(|| self.asset(*on)) })),
             Action::Pack { good, count } => ("Pack a crate", json!({ "good": good_name(*good), "count": count })),
             Action::Unpack(id) => ("Open a crate", json!({ "crate": id })),
-            Action::Learn(t) => ("Learn a talent", json!({ "talent": TALENT_INFO.get(*t as usize).map(|t| t.name) })),
+            Action::Learn(t) => ("Learn a talent", json!({ "talent": title(*t as usize).map(|t| t.0) })),
             Action::Forget => ("Forget all talents", json!({})),
             Action::Vote { motion, yes } => (if *yes { "Agree to a motion" } else { "Take back a vote" }, self.motion(motion)),
         };

@@ -76,20 +76,25 @@ pub const FORGET_FEE: u64 = 50;
 
 impl Account {
     /// What a talent adds at the rank this guild has.
-    pub fn talent(&self, t: Talent) -> u64 {
-        self.talents[t as usize] as u64 * TALENT_INFO[t as usize].step
+    /// Some talents of the tree take away from it, so it can be below zero.
+    pub fn talent(&self, t: Talent) -> i64 {
+        self.talents[t as usize] as i64 * TALENT_INFO[t as usize].step as i64 + self.boon(Boon::Like(t))
     }
-    /// Points spent in one branch.
+    /// Points spent in one branch, without the tree.
     pub fn spent_in(&self, branch: usize) -> u64 {
         let of = branch * BRANCH..(branch + 1) * BRANCH;
         of.map(|t| self.talents[t] as u64 * TALENT_INFO[t].price).sum()
     }
     pub fn spent(&self) -> u64 {
-        (0..BRANCHES.len()).map(|b| self.spent_in(b)).sum()
+        (0..BRANCHES.len()).map(|b| self.spent_in(b)).sum::<u64>() + self.spent_in_tree()
     }
     /// Why the next rank of a talent cannot be learned, if so.
-    pub fn may_learn(&self, t: u8, codex: &Codex) -> Result<(), &'static str> {
-        let info = TALENT_INFO.get(t as usize).ok_or("no such talent")?;
+    pub fn may_learn(&self, t: u8, codex: &Codex, rules: u16) -> Result<(), &'static str> {
+        let afford = |price| if self.spent() + price > codex.points(self, rules) { Err("not enough talent points") } else { Ok(()) };
+        let Some(info) = TALENT_INFO.get(t as usize) else {
+            // What programs from before the tree say to any of these.
+            return if rules < TREE_RULES { Err("no such talent") } else { afford(self.may_grow(t as usize)?.price) };
+        };
         let (branch, place) = (t as usize / BRANCH, t as usize % BRANCH);
         if self.talents[t as usize] >= info.ranks {
             return Err("that talent is complete");
@@ -97,46 +102,66 @@ impl Account {
         if self.spent_in(branch) < OPENS_AT[place] {
             return Err("learn more of that branch first");
         }
-        if self.spent() + info.price > codex.points(self) {
-            return Err("not enough talent points");
-        }
-        Ok(())
+        afford(info.price)
     }
 
     pub fn bag_size(&self) -> usize {
-        BAG_SIZE + self.talent(Talent::DeepPockets) as usize
+        BAG_SIZE.saturating_add_signed(self.talent(Talent::DeepPockets) as isize)
     }
     pub fn roster_size(&self) -> usize {
-        ROSTER_SIZE + self.talent(Talent::LongTables) as usize
+        ROSTER_SIZE.saturating_add_signed(self.talent(Talent::LongTables) as isize)
     }
     /// Seconds of hunting that can pile up unclaimed.
     pub fn max_hunt(&self) -> u64 {
-        MAX_HUNT + self.talent(Talent::NightWatch) * 60
+        MAX_HUNT.saturating_add_signed(self.talent(Talent::NightWatch) * 60)
     }
     pub fn boss_rest(&self) -> u64 {
-        BOSS_REST - self.talent(Talent::SecondWind)
+        BOSS_REST.saturating_add_signed(-self.talent(Talent::SecondWind))
     }
     pub fn summon_cost(&self) -> u64 {
-        SUMMON_COST * (100 - self.talent(Talent::OpenGates)) / 100
+        SUMMON_COST * (100 - self.talent(Talent::OpenGates)) as u64 / 100
     }
     /// Shards and gold to raise this item by one.
     pub fn upgrade_cost(&self, i: &Item) -> (u64, u64) {
-        let less = 100 - self.talent(Talent::HotCoals);
-        let (shards, gold) = upgrade_cost(i.rarity, i.plus);
-        ((shards * less).div_ceil(100), (gold * less).div_ceil(100))
+        let (off, (shards, gold)) = (self.talent(Talent::HotCoals), upgrade_cost(i.rarity, i.plus));
+        (less(shards, off), less(gold, off))
+    }
+    /// Shards and gold to craft something, or nothing if there is no such tier.
+    pub fn craft_cost(&self, tier: u8) -> Option<(u64, u64)> {
+        let off = self.boon(Boon::CraftCost);
+        CRAFT_COST.get(tier as usize).map(|(shards, gold)| (less(*shards, off), less(*gold, off)))
+    }
+    pub fn forge_fee(&self, rarity: u8) -> u64 {
+        less(forge_fee(rarity), self.boon(Boon::ForgeFee))
+    }
+    pub fn ascend_fee(&self, rank: u8) -> u64 {
+        less(ascend_fee(rank), self.boon(Boon::AscendFee))
+    }
+    /// Experience from giving this hero up.
+    pub fn soul_xp(&self, h: &Hero) -> u64 {
+        more(soul_xp(h.rank), self.boon(Boon::SoulXp)) + h.xp * 8 / 10
     }
     /// Shards from breaking this item.
     pub fn salvage(&self, i: &Item) -> u64 {
-        SALVAGE[i.rarity as usize] * (100 + self.talent(Talent::NothingWasted)) / 100
+        more(SALVAGE[i.rarity as usize], self.talent(Talent::NothingWasted))
     }
     pub fn vendor_price(&self, i: &Item) -> u64 {
-        i.vendor_price() * (100 + self.talent(Talent::SilverTongue)) / 100
+        more(i.vendor_price(), self.talent(Talent::SilverTongue))
+    }
+    /// The lowest rank it can summon.
+    pub fn summon_floor(&self) -> u8 {
+        self.talent(Talent::Legends) as u8
     }
 }
 
 /// Every one opens a talent point.
 pub fn guild_level(xp: u64) -> u64 {
     1 + (xp / 81).isqrt().isqrt()
+}
+
+/// Points for a long road, on top of those for levels. They keep coming when levels take days.
+pub fn renown(xp: u64) -> u64 {
+    xp.isqrt() / RENOWN
 }
 
 /// Kinds of monsters in each realm, besides its boss.
@@ -216,8 +241,9 @@ impl Codex {
         count(&self.gear)
     }
     /// All talent points this guild has earned.
-    pub fn points(&self, a: &Account) -> u64 {
+    pub fn points(&self, a: &Account, rules: u16) -> u64 {
         guild_level(a.xp) - 1
+            + if rules >= TREE_RULES { renown(a.xp) } else { 0 }
             + self.all_stars(a.best) / STARS_PER_POINT
             + self.heroes_met() / HEROES_PER_POINT
             + self.designs_found() / GEAR_PER_POINT

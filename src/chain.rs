@@ -159,7 +159,7 @@ impl Chain {
             next_id: 0,
             supply: 0,
             players: 0,
-            rules: RULES,
+            rules: FIRST_RULES,
             upgrade: None,
         };
         let empty = Nothing;

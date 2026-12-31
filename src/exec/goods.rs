@@ -21,7 +21,7 @@ impl<R: Read> Exec<'_, R> {
         a.spend(good, 1).map_err(|_| "you have none of those")?;
         match effect {
             Effect::Tonic { kind, pct, secs } => {
-                let secs = secs * (100 + a.talent(Talent::StrongBrew)) / 100;
+                let secs = more(secs, a.talent(Talent::StrongBrew));
                 let (now, left) = a.tonics[kind];
                 if left > 0 && now != pct {
                     return Err("finish the other tonic first");
@@ -69,7 +69,7 @@ impl<R: Read> Exec<'_, R> {
             }
             Effect::Scroll(floor) => {
                 self.room(a, 1)?;
-                self.pending(a.addr, Roll::Summon { n: 1, floor: floor.max(a.talent(Talent::Legends) as u8) });
+                self.pending(a.addr, Roll::Summon { n: 1, floor: floor.max(a.summon_floor()) });
             }
         }
         Ok(())
