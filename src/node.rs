@@ -10,7 +10,7 @@ use malachite::app::config::{
 };
 use malachite::app::engine::host::SyncedValueOutcome;
 use malachite::app::engine::network::{NetworkIdentity, PersistentPeerError};
-use malachite::app::streaming::{StreamContent, StreamId, StreamMessage};
+use malachite::app::streaming::StreamContent;
 use malachite::app::types::codec::Codec;
 use malachite::app::types::core::{Round, Validity};
 use malachite::app::types::sync::RawDecidedValue;
@@ -21,6 +21,7 @@ use malachite::{
 use malachite_signing::Signer;
 use tokio::sync::mpsc;
 
+use crate::announce::{announce, wrap};
 use crate::bft::*;
 use crate::chain::{now_ms, Chain};
 use crate::keys::{NodeKeys, Wallet};
@@ -65,6 +66,8 @@ impl NodeConfig for Config {
 #[derive(Clone, Default)]
 pub struct Status {
     pub peers: usize,
+    /// Connected, but nothing this node says arrives. It keeps connecting again until something does.
+    pub unheard: bool,
     /// Set when this node cannot follow the network, for example because it is out of date.
     pub fault: Option<String>,
     /// Consensus has ended for good; only a restart helps.
@@ -92,6 +95,10 @@ impl Node {
     pub fn status(&self) -> Status {
         self.status.lock().unwrap().clone()
     }
+    pub(crate) fn set_peers(&self, peers: usize, unheard: bool) {
+        let mut s = self.status.lock().unwrap();
+        (s.peers, s.unheard) = (peers, unheard);
+    }
     /// Blocks come at least this often when the network is healthy.
     pub fn synced(&self) -> bool {
         now_ms().saturating_sub(self.chain().meta.time_ms) < 30_000
@@ -118,12 +125,6 @@ impl Node {
     pub fn submit_raw(&self, tx: Tx) {
         let _ = self.out.send(Part::Tx(Box::new(tx)));
     }
-}
-
-fn wrap(part: Part) -> StreamMessage<Part> {
-    // The id only has to be unique, so gossip does not mistake a re-announcement for a duplicate.
-    let id = [now_ms().to_be_bytes(), (std::process::id() as u64).to_be_bytes()].concat();
-    StreamMessage::new(StreamId::new(id.into()), 0, StreamContent::Data(part))
 }
 
 pub async fn start(chain: Chain, keys: NodeKeys, opt: Options) -> Result<Node> {
@@ -193,36 +194,6 @@ pub async fn start(chain: Chain, keys: NodeKeys, opt: Options) -> Result<Node> {
         (s.fault, s.stopped) = (Some(format!("{e:#}")), true);
     });
     Ok(node)
-}
-
-/// Sends our transactions, repeating them until they are in a block, and counts peers.
-async fn announce(
-    node: Node,
-    mut rx: mpsc::UnboundedReceiver<Part>,
-    net: mpsc::Sender<NetworkMsg<Ctx>>,
-    req: mpsc::Sender<NetworkRequest>,
-) {
-    let mut tick = tokio::time::interval(Duration::from_secs(4));
-    let mut n = 0u32;
-    loop {
-        tokio::select! {
-            part = rx.recv() => {
-                let Some(part) = part else { return };
-                let _ = net.send(NetworkMsg::PublishProposalPart(wrap(part))).await;
-            }
-            _ = tick.tick() => {
-                if let Ok(Some(d)) = NetworkRequest::dump_state(&req).await {
-                    node.status.lock().unwrap().peers = d.peers.len();
-                }
-                n += 1;
-                if n.is_multiple_of(4) {
-                    for part in { let c = node.chain(); c.own_pending() } {
-                        let _ = net.send(NetworkMsg::PublishProposalPart(wrap(part))).await;
-                    }
-                }
-            }
-        }
-    }
 }
 
 fn proposed(sb: &SignedBlock, validity: Validity) -> ProposedValue<Ctx> {

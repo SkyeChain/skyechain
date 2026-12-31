@@ -19,6 +19,8 @@ use skyechain::rules::MIN_AUCTION;
 use skyechain::state::Overlay;
 use skyechain::types::{Account, Action, Founder, Genesis, Motion, Tx};
 
+mod lost;
+
 type Heights = Arc<Mutex<BTreeMap<u64, String>>>;
 
 struct Peer {
@@ -284,6 +286,7 @@ fn trade_between(nodes: &[node::Node], until: &dyn Fn(&str, &dyn Fn() -> bool)) 
     println!("{:>3} s: player 1 finds something after {} kills", t.elapsed().as_secs(), purse(1).kills);
     let asset = purse(1).bag[0];
     let holds = |c: &Chain, i: u8| c.account(&wallet(i).addr).unwrap().bag.contains(&asset);
+    until("everyone knows", &|| all(&|c| holds(c, 1)));
 
     act(1, Action::Auction { asset, min: 10, buyout: 50, secs: MIN_AUCTION });
     until("it is up for auction", &|| all(&|c| c.auctions().len() == 1 && !holds(c, 1)));
