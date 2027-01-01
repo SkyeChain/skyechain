@@ -27,12 +27,12 @@ fn a_registration_flood_does_not_slow_the_ledger() {
         }
         t.elapsed()
     };
-    run(0, 4000);
-    let early = run(4000, 6000);
-    run(6000, 24_000);
-    let late = run(24_000, 26_000);
-    // Under 10 ms, chance decides more than the limiter does.
-    assert!(late < early.max(Duration::from_millis(10)) * 4, "limiter slows down under a flood: {early:?} then {late:?} for 2000");
+    run(0, 2000);
+    // The best of four: a pause on a busy computer hits one stretch, a real slowdown hits them all.
+    let times: Vec<Duration> = (1..13).map(|i| run(i * 2000, i * 2000 + 2000)).collect();
+    let (early, late) = (*times[..4].iter().min().unwrap(), *times[8..].iter().min().unwrap());
+    // Under 15 ms, chance decides more than the limiter does.
+    assert!(late < early.max(Duration::from_millis(15)) * 3, "limiter slows down under a flood: {early:?} then {late:?} for 2000");
     // Nor may it cost a signature check each. This one is broken, and nobody should have looked.
     let mut last = txs[0].clone();
     last.sig = [0; 64];
