@@ -30,7 +30,7 @@ resource "aws_ecs_task_definition" "node" {
   container_definitions = jsonencode([{
     name                   = "node"
     image                  = "${aws_ecr_repository.node.repository_url}:${var.image_tag}"
-    command                = var.options
+    command                = concat(var.options, var.explorer ? ["--api", "0.0.0.0:${local.explorer_port}"] : [])
     essential              = true
     memory                 = 1536
     memoryReservation      = 512

@@ -12,3 +12,8 @@ output "logs" {
   description = "Shows the join code and every block."
   value       = "aws logs tail ${aws_cloudwatch_log_group.node.name} --follow --region ${var.region}"
 }
+
+output "explorer" {
+  description = "Where a block explorer reads this node, if explorer is on."
+  value       = var.explorer ? "https://${aws_cloudfront_distribution.explorer[0].domain_name}" : null
+}
