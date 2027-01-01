@@ -63,3 +63,9 @@ variable "folder" {
     error_message = "Use lowercase letters, digits and dashes."
   }
 }
+
+variable "explorer" {
+  description = "Let block explorers read this node over HTTPS through CloudFront. Changing it restarts the node."
+  type        = bool
+  default     = false
+}
