@@ -51,6 +51,8 @@ pub fn rolls(s: &impl Read, who: &Addr) -> Vec<(u64, Roll)> {
 }
 pub const K_META: &[u8] = b"meta";
 pub const K_COUNCIL: &[u8] = b"council";
+/// Blocks before new rules start. Only test realms have it; the others wait `UPGRADE_NOTICE`.
+pub const K_NOTICE: &[u8] = b"notice";
 /// Active validators for the next block.
 pub const K_SET: &[u8] = b"set";
 /// Active validators that signed the last block.
@@ -284,6 +286,9 @@ impl<'a, R: Read> Exec<'a, R> {
                 },
             );
             self.s.put(k_cons(&address(&f.keys.consensus)), &f.addr);
+        }
+        if g.name == TEST_REALM {
+            self.s.put(K_NOTICE, &TEST_NOTICE);
         }
         let all: Vec<Addr> = g.founders.iter().map(|f| f.addr).collect();
         self.s.put(K_COUNCIL, &Council { open: g.open, invited: all.clone(), seats: all, ..Default::default() });

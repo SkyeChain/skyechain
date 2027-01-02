@@ -59,12 +59,15 @@ impl World {
         Self::start(true)
     }
     fn start(open: bool) -> Self {
+        Self::named("test", open)
+    }
+    fn named(realm: &str, open: bool) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let keys = NodeKeys::from_seed([9; 32]);
         let founders =
             vec![Founder { addr: wallet(1).addr, name: "Founder".into(), gold: 1_000_000, stake: 1_000_000, keys: keys.public() }];
         // A genesis far in the past lets blocks carry any time we like without tripping the live clock.
-        let g = Genesis { name: "test".into(), time_ms: now_ms() - 400 * 86_400_000, founders, open };
+        let g = Genesis { name: realm.into(), time_ms: now_ms() - 400 * 86_400_000, founders, open };
         let c = Chain::create(dir.path(), &g, true).unwrap();
         World { _dir: dir, c, keys, ahead: 0 }
     }

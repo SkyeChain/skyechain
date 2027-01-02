@@ -18,7 +18,7 @@ impl View {
             // As in `Node::synced`.
             "synced": !self.fault && now_ms().saturating_sub(m.time_ms) < 30_000,
             "fault": self.fault, "peers": self.peers, "waiting": self.waiting,
-            "players": m.players, "supply": m.supply,
+            "rules": m.rules, "players": m.players, "supply": m.supply,
             "first_block": self.blocks.first()?, "archive": self.archive,
         }))
     }

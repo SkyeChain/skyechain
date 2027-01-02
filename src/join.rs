@@ -182,6 +182,8 @@ pub struct Launch {
     pub port: u16,
     /// Found a new network, with this founder name.
     pub new: Option<String>,
+    /// With `new`: a test realm, where new rules start a minute after the vote.
+    pub test: bool,
     /// `HOST[:PORT]#CODE` of any node of an existing network. A saved ledger needs no code to rejoin.
     pub join: Option<String>,
     /// Replay and verify every block from genesis instead of downloading the state.
@@ -246,7 +248,7 @@ impl Launch {
                 chain
             }
             _ if have => Chain::open(&self.dir, self.archive)?,
-            (None, Some(name)) => found(&self.dir, name, w, &keys, self.archive)?,
+            (None, Some(name)) => found(&self.dir, name, w, &keys, self.archive, self.test)?,
             (None, None) => bail!("no network yet: found one or join one"),
         };
         let opt = Options { dir: self.dir.clone(), port: self.port, peers, local: self.local, archive: self.archive };

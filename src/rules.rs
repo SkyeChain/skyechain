@@ -98,6 +98,9 @@ pub const RULES: u16 = 3;
 pub const FIRST_RULES: u16 = 1;
 /// Blocks between that vote and the change: two days, to get the new program.
 pub const UPGRADE_NOTICE: u64 = 2 * 86_400 / BLOCK_SECONDS;
+/// The same in a realm founded under `TEST_REALM`: one minute. The name is part of the chain id, so no other realm can turn into one.
+pub const TEST_NOTICE: u64 = 15;
+pub const TEST_REALM: &str = "Skyechain Test";
 
 pub const BLOCK_SECONDS: u64 = 4;
 pub const MIN_STAKE: u64 = 1000;
