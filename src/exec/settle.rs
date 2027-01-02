@@ -27,15 +27,11 @@ impl<R: Read> Exec<'_, R> {
                         }
                         a.best = stage + 1;
                         self.save(&a);
-                        let (rare, trophy) = (material(realm_of(stage), 1), material(realm_of(stage), 2));
-                        let shards = more(BOSS_SHARDS, a.boon(Boon::BossShards));
-                        let trophies = 1 + a.boon(Boon::Trophies) as u64;
-                        self.found(p.addr, vec![(theme_of(stage) as u8, shards), (TICKET, 1), (rare, 2), (trophy, trophies)]);
-                        for _ in 0..=a.talent(Talent::TreasureHunters) {
-                            self.loot(p.addr, rng.boss_drop(stage), false);
-                        }
+                        self.spoils(&mut rng, p.addr, stage, 1);
                     }
                 }
+                Roll::Foe | Roll::Fight => self.run_on(p.addr, &mut rng),
+                Roll::Spoils(won) => self.run_over(p.addr, &won, &mut rng),
                 Roll::Forge { rarity, parts, level } => {
                     let (kind, theme) = (parts[rng.below(3) as usize].0, parts[rng.below(3) as usize].1);
                     let item = rng.item(kind, theme, rarity, level);
@@ -54,6 +50,18 @@ impl<R: Read> Exec<'_, R> {
                     self.save(&a);
                 }
             }
+        }
+    }
+
+    /// What a beaten boss leaves: the goods so many times over, and its gear once.
+    pub(super) fn spoils(&mut self, rng: &mut Rng, who: Addr, stage: u32, times: u64) {
+        let a = self.acc(&who).unwrap();
+        let (rare, trophy) = (material(realm_of(stage), 1), material(realm_of(stage), 2));
+        let shards = more(BOSS_SHARDS, a.boon(Boon::BossShards));
+        let goods = [(theme_of(stage) as u8, shards), (TICKET, 1), (rare, 2), (trophy, 1 + a.boon(Boon::Trophies) as u64)];
+        self.found(who, goods.map(|(good, n)| (good, n * times)).to_vec());
+        for _ in 0..=a.talent(Talent::TreasureHunters) {
+            self.loot(who, rng.boss_drop(stage), false);
         }
     }
 

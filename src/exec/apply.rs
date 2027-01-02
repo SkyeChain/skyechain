@@ -53,6 +53,7 @@ impl<R: Read> Exec<'_, R> {
                 let shards = more(shards(n), a.talent(Talent::CarefulHands));
                 let noted = more(n, a.talent(Talent::FieldNotes));
                 self.note(&me, |c| c.hunted(realm_of(a.stage), noted));
+                self.find_keys(&me, *secs);
                 a.hunt_from += secs;
                 a.claims += 1;
                 a.kills += n;
@@ -394,6 +395,7 @@ impl<R: Read> Exec<'_, R> {
                 self.burn(fee);
                 a.talents = Default::default();
             }
+            Action::Run(step) => self.run_step(&a, *step)?,
         }
         // Hunting counts the weakest the party was all along, so one team cannot serve many accounts.
         let now = team(&self.s, &a);

@@ -9,6 +9,7 @@ use crate::types::*;
 mod apply;
 mod council;
 mod goods;
+mod runs;
 mod settle;
 type Res<T = ()> = Result<T, &'static str>;
 
@@ -17,6 +18,9 @@ pub fn k_acc(a: &Addr) -> Vec<u8> {
 }
 pub fn k_codex(a: &Addr) -> Vec<u8> {
     [b"x/", &a[..]].concat()
+}
+pub fn k_run(a: &Addr) -> Vec<u8> {
+    [b"r/", &a[..]].concat()
 }
 pub fn k_id(prefix: &str, id: u64) -> Vec<u8> {
     [prefix.as_bytes(), &id.to_be_bytes()].concat()

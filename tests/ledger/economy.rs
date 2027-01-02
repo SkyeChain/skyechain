@@ -94,7 +94,12 @@ fn random_play(open: bool) {
     }
     let node_keys: Vec<NodeKeys> = (0..8).map(|n| NodeKeys::from_seed([100 + n; 32])).collect();
     let (mut ok, mut refused) = (0, 0);
-    for _ in 0..400 {
+    for n in 0..400 {
+        // The second half plays by the newest rules.
+        if n == 200 {
+            let meta = Meta { rules: RULES, ..w.c.state.get(K_META).unwrap() };
+            w.c.force_state([(K_META.to_vec(), Some(borsh::to_vec(&meta).unwrap()))].into());
+        }
         w.ahead += [1, 1, 60, 3600][r.below(4) as usize];
         let mut meta: Meta = w.c.state.get(K_META).unwrap();
         meta.height += 1;
@@ -124,7 +129,7 @@ fn random_play(open: bool) {
                 }
             };
             let crates: Vec<Crate> = e.s.prefix::<Crate>(b"b/").into_iter().filter(|c| c.owner == Some(p.addr)).collect();
-            let action = match r.below(41) {
+            let action = match r.below(46) {
                 0 | 16 | 17 => Action::Equip { hero, item },
                 1 => Action::Unequip { hero, slot: r.below(7) as u8 },
                 2 => Action::Forge([item, pick(&mut r, &a), pick(&mut r, &a)]),
@@ -158,6 +163,7 @@ fn random_play(open: bool) {
                 34 | 35 => Action::Unpack(crates.get(r.below(crates.len().max(1) as u64) as usize).map_or(item, |c| c.id)),
                 36..40 => Action::Learn(r.below(256) as u8),
                 40 => Action::Forget,
+                41..46 => Action::Run([RunStep::Start, RunStep::Fight, RunStep::Fight, RunStep::Take][r.below(4) as usize]),
                 25 | 26 if !open => {
                     let c: Council = e.s.get(K_COUNCIL).unwrap();
                     let new = [Motion::Admit(q.addr), Motion::Admit(q.addr), Motion::Remove(q.addr)][r.below(3) as usize];

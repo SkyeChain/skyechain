@@ -7,11 +7,13 @@ use sha2::{Digest, Sha256};
 mod goods;
 mod heroes;
 mod realms;
+mod runs;
 mod talents;
 mod tree;
 pub use goods::*;
 pub use heroes::*;
 pub use realms::*;
+pub use runs::*;
 pub use talents::*;
 pub use tree::*;
 
@@ -90,7 +92,7 @@ const MAX_DROPS: u64 = 24;
 /// The newest rules this program can follow. A realm changes to the next ones when its signers vote for it, so
 /// anything that would change what an old block did must look at `Meta::rules` first.
 /// shortcut: with open staking nobody votes, so rules can only change before that. Add a vote by stake to lift it.
-pub const RULES: u16 = 2;
+pub const RULES: u16 = 3;
 /// What every ledger starts with, so that replaying a realm from its first block gives what it gave then.
 /// shortcut: a new realm needs a vote and two days for the newest. Put the rules in the genesis to lift it.
 pub const FIRST_RULES: u16 = 1;

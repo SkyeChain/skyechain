@@ -52,6 +52,10 @@ pub fn audit(s: &impl Read) -> Result<()> {
         if !codex.sound() || a.spent() > codex.points(a, meta.rules) || !a.talents.sound() {
             bail!("{} knows more than there is", a.name);
         }
+        let run: Option<Run> = s.get(k_run(&a.addr));
+        if run.is_some_and(|r| !r.sound(a.best)) {
+            bail!("{} is on a boss run that cannot be", a.name);
+        }
     }
     auctions.iter().try_for_each(|a| put(a.asset, None))?;
     offers.iter().flat_map(|o| &o.give).try_for_each(|i| put(*i, None))?;
