@@ -367,7 +367,17 @@ fn a_founder_votes_in_the_other_signers() {
     for code in [early, late] {
         let dir = tempfile::tempdir().unwrap();
         let join = Some(format!("127.0.0.1:{}#{code}", port(0)));
-        let launch = Launch { dir: dir.path().into(), port: 1, new: None, join, full: false, local: true, archive: false, friends: vec![] };
+        let launch = Launch {
+            dir: dir.path().into(),
+            port: 1,
+            new: None,
+            test: false,
+            join,
+            full: false,
+            local: true,
+            archive: false,
+            friends: vec![],
+        };
         let (c, ..) = launch.open(&wallet(9)).unwrap();
         println!("joined at height {} with code {code}", c.meta.height);
         c.audit().unwrap();

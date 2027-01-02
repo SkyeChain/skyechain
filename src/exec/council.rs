@@ -143,7 +143,7 @@ impl<R: Read> Exec<'_, R> {
                     Event::Removed { who }
                 }
                 Motion::Upgrade(rules) => {
-                    let from = now + UPGRADE_NOTICE;
+                    let from = now + self.s.get(K_NOTICE).unwrap_or(UPGRADE_NOTICE);
                     self.meta.upgrade = Some((rules, from));
                     Event::Upgrading { rules, from }
                 }

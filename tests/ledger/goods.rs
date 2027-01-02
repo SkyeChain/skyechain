@@ -214,3 +214,14 @@ fn an_upgrade_starts_at_its_block_and_stops_old_programs() {
     w.finish(sb).unwrap();
     assert_eq!((w.c.meta.rules, w.c.meta.upgrade), (FIRST_RULES + 1, None));
 }
+
+/// A test realm changes its rules a minute after the vote. Only the name it was founded under makes it one.
+#[test]
+fn only_a_test_realm_gets_new_rules_quickly() {
+    for (realm, notice) in [(TEST_REALM, TEST_NOTICE), ("Skyechain", UPGRADE_NOTICE)] {
+        let mut w = World::named(realm, false);
+        w.act(&wallet(1), Action::Vote { motion: Motion::Upgrade(FIRST_RULES + 1), yes: true }).unwrap();
+        assert_eq!(w.c.meta.upgrade, Some((FIRST_RULES + 1, w.c.meta.height + notice)), "{realm}");
+        w.c.audit().unwrap();
+    }
+}

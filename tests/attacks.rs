@@ -170,6 +170,7 @@ fn a_bad_host_cannot_poison_the_peer_book() {
         dir: dir.path().into(),
         port: 27960,
         new: None,
+        test: false,
         join: Some(format!("127.0.0.1:{}", port - 1)),
         full: true,
         local: true,

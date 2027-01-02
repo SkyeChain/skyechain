@@ -15,6 +15,7 @@ const HELP: &str = "skyechain-node [options]
   --dir PATH      data folder (default ./skyechain-data)
   --port N        peer-to-peer port; N+1 welcomes newcomers (default 26656)
   --new NAME      found a new network as NAME
+  --test          with --new: a realm for testing, where new rules start a minute after the vote
   --join HOST#CODE
                   join the realm HOST[:PORT] belongs to. CODE is the join code its players see
   --peer HOST     stay connected to HOST[:PORT] too. Repeat it for every other signer, or the realm
@@ -40,6 +41,7 @@ async fn main() -> Result<()> {
         dir: "skyechain-data".into(),
         port: DEFAULT_PORT,
         new: None,
+        test: false,
         join: None,
         full: false,
         local: false,
@@ -55,6 +57,7 @@ async fn main() -> Result<()> {
             "--dir" => l.dir = value()?.into(),
             "--port" => l.port = value()?.parse()?,
             "--new" => l.new = Some(value()?),
+            "--test" => l.test = true,
             "--join" => l.join = Some(value()?),
             "--peer" => l.friends.push(value()?),
             "--full-sync" => l.full = true,

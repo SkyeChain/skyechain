@@ -122,7 +122,8 @@ impl Offer {
         });
         let dir = tempfile::tempdir().unwrap();
         let join = Some(format!("127.0.0.1:{port}{code}"));
-        let launch = Launch { dir: dir.path().into(), port: 1, new: None, join, full, local: true, archive: false, friends: vec![] };
+        let launch =
+            Launch { dir: dir.path().into(), port: 1, new: None, test: false, join, full, local: true, archive: false, friends: vec![] };
         let r = launch.open(&wallet(9)).map_err(|e| format!("{e:#}")).map(|(c, ..)| {
             c.audit().unwrap();
             drop(c);

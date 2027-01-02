@@ -418,7 +418,8 @@ async fn run(node: Node, mut ch: Channels<Ctx>) -> Result<()> {
 
 /// A brand-new network with this machine as its first validator. The founder stakes no more than anyone
 /// must, so opening staking later does not hand them the realm.
-pub fn found(dir: &Path, name: &str, w: &Wallet, keys: &NodeKeys, archive: bool) -> Result<Chain> {
+pub fn found(dir: &Path, name: &str, w: &Wallet, keys: &NodeKeys, archive: bool, test: bool) -> Result<Chain> {
     let founder = Founder { addr: w.addr, name: name.into(), gold: 500, stake: MIN_STAKE, keys: keys.public() };
-    Chain::create(dir, &Genesis { name: "Skyechain".into(), time_ms: now_ms(), founders: vec![founder], open: false }, archive)
+    let realm = if test { TEST_REALM } else { "Skyechain" };
+    Chain::create(dir, &Genesis { name: realm.into(), time_ms: now_ms(), founders: vec![founder], open: false }, archive)
 }
