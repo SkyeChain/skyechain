@@ -195,142 +195,162 @@ fn crafting_upgrading_and_salvaging_cost_what_they_say() {
 fn progression() {
     // A calm player waits for even odds and never crafts. A pushing one crafts, and tries any boss at 5%.
     let (calm, push) = ((50, false), (5, true));
-    let day = [(0u64, calm, 24), (1, calm, 24), (0, push, 24), (1, push, 24), (2, push, 24), (0, push, 4), (1, push, 4), (2, push, 4)];
-    for (seed, (odds, crafts), hours) in day {
-        println!("tries bosses from {odds}%, crafts: {crafts}, {hours} hours a day");
-        let w = World::new();
-        let p = wallet(2);
-        let mut e = Exec::new(&w.c.state, Meta { rules: RULES, ..w.c.meta.clone() });
-        let mut nonce = 0;
-        let start = e.meta.time_ms;
-        let mut act = |e: &mut Exec<_>, a: Action| {
-            let t = Tx::sign(&w.c.meta.chain, &p.key, nonce, a);
-            let r = e.tx(&t, false);
-            nonce += r.is_ok() as u64;
-            r
-        };
-        act(&mut e, Action::Register { name: "Tester".into(), work: 0 }).unwrap();
-        // One step is ten minutes of hunting, then a visit.
-        for step in 1..=6 * 24 * 60u64 {
-            for _ in 0..3 {
-                e.meta.height += 1;
-                e.meta.beacon = skyechain::state::sha(&[&seed.to_be_bytes(), &e.meta.height.to_be_bytes()]);
-                e.open();
+    let each = |seeds: std::ops::Range<u64>, way, hours| seeds.map(move |s| (s, way, hours));
+    let who = each(0..2, calm, 24).chain(each(0..3, push, 24)).chain(each(0..8, push, 4));
+    // With and without boss runs.
+    let all: Vec<_> = [RUN_RULES - 1, RUN_RULES].into_iter().flat_map(|rules| who.clone().map(move |w| (rules, w))).collect();
+    for some in all.chunks(6) {
+        std::thread::scope(|s| some.iter().for_each(|(rules, (seed, way, hours))| drop(s.spawn(|| progress(*rules, *seed, *way, *hours)))));
+    }
+}
+
+fn progress(rules: u16, seed: u64, (odds, crafts): (u64, bool), hours: u64) {
+    let w = World::new();
+    let p = wallet(2);
+    let mut e = Exec::new(&w.c.state, Meta { rules, ..w.c.meta.clone() });
+    let (mut nonce, mut runs, mut loot) = (0, 0, 0);
+    let start = e.meta.time_ms;
+    let settle = |e: &mut Exec<_>| {
+        for _ in 0..=SETTLE_DELAY {
+            e.meta.height += 1;
+            e.meta.beacon = skyechain::state::sha(&[&seed.to_be_bytes(), &e.meta.height.to_be_bytes()]);
+            e.open();
+        }
+    };
+    let mut act = |e: &mut Exec<_>, a: Action| {
+        let t = Tx::sign(&w.c.meta.chain, &p.key, nonce, a);
+        let r = e.tx(&t, false);
+        nonce += r.is_ok() as u64;
+        r
+    };
+    act(&mut e, Action::Register { name: "Tester".into(), work: 0 }).unwrap();
+    // One step is ten minutes of hunting, then a visit.
+    for step in 1..=6 * 24 * 60u64 {
+        for _ in 0..3 {
+            e.meta.height += 1;
+            e.meta.beacon = skyechain::state::sha(&[&seed.to_be_bytes(), &e.meta.height.to_be_bytes()]);
+            e.open();
+        }
+        e.meta.time_ms = start + step * 600_000;
+        if step / 6 % 24 >= hours {
+            continue;
+        }
+        act(&mut e, Action::Claim { secs: 600, work: 0 }).unwrap();
+        let a: Account = e.s.get(k_acc(&p.addr)).unwrap();
+        let hero = |e: &Exec<_>, id: u64| e.s.get::<Hero>(k_id("h/", id)).unwrap();
+        let item = |e: &Exec<_>, id: u64| e.s.get::<Item>(k_id("i/", id)).unwrap();
+        let summons = (a.gold / 2 / a.summon_cost()).min(10).max(a.has(TICKET).min(10));
+        let _ = act(&mut e, Action::Summon(summons as u8));
+        // Strongest four fight.
+        let mut hs: Vec<Hero> = a.heroes.iter().map(|h| hero(&e, *h)).collect();
+        hs.sort_by_key(|h| std::cmp::Reverse((hero_power(&e.s, h), h.id)));
+        let mut party = [None; 4];
+        hs.iter().take(4).enumerate().for_each(|(i, h)| party[i] = Some(h.id));
+        if party != a.party {
+            act(&mut e, Action::Party(party)).ok();
+        }
+        for rank in 0..8u8 {
+            let of: Vec<&Hero> = hs.iter().filter(|h| h.rank == rank).collect();
+            for main in &of {
+                let food: Vec<&&Hero> =
+                    of.iter().filter(|f| f.id != main.id && !party.contains(&Some(f.id)) && !f.bound && !f.worn()).collect();
+                let kin = food.iter().position(|f| f.info().weapon == main.info().weapon);
+                if food.len() < 2 || (ascend_needs_kin(rank) && kin.is_none()) {
+                    continue;
+                }
+                let t = kin.unwrap_or(0);
+                let other = (0..food.len()).find(|i| *i != t).unwrap();
+                let _ = act(&mut e, Action::Ascend { hero: main.id, food: [food[t].id, food[other].id] });
+                break;
             }
-            e.meta.time_ms = start + step * 600_000;
-            if step / 6 % 24 >= hours {
-                continue;
-            }
-            act(&mut e, Action::Claim { secs: 600, work: 0 }).unwrap();
+        }
+        let bag = e.s.get::<Account>(k_acc(&p.addr)).unwrap().bag;
+        for id in bag {
+            let i = item(&e, id);
+            let worse = party
+                .iter()
+                .flatten()
+                .map(|h| hero(&e, *h))
+                .filter(|h| gear_slot(i.kind) > 0 || h.info().weapon == i.kind)
+                .map(|h| (h.gear[gear_slot(i.kind)].map_or(0, |o| item(&e, o).power()), h.id))
+                .min();
+            match worse {
+                Some((old, h)) if old < i.power() => act(&mut e, Action::Equip { hero: h, item: id }).ok(),
+                _ => act(&mut e, Action::Salvage(vec![id])).ok(),
+            };
+        }
+        // Whatever lifts the party: tonics, whetstones for free upgrades, tickets and scrolls.
+        for good in (CONSUMABLE..GOODS as u8).filter(|_| crafts) {
+            act(&mut e, Action::Brew { good, count: 1 }).ok();
+            let of = |a: &Account| match effect(good) {
+                Some(Effect::Tome(_)) => a.party[0],
+                Some(Effect::Whetstone(_)) => a.party[step as usize % 4].and_then(|h| hero(&e, h).gear[(step / 4) as usize % 5]),
+                Some(Effect::Rune(_) | Effect::Salts) => None,
+                _ => Some(0),
+            };
             let a: Account = e.s.get(k_acc(&p.addr)).unwrap();
-            let hero = |e: &Exec<_>, id: u64| e.s.get::<Hero>(k_id("h/", id)).unwrap();
-            let item = |e: &Exec<_>, id: u64| e.s.get::<Item>(k_id("i/", id)).unwrap();
-            let summons = (a.gold / 2 / a.summon_cost()).min(10).max(a.has(TICKET).min(10));
-            let _ = act(&mut e, Action::Summon(summons as u8));
-            // Strongest four fight.
-            let mut hs: Vec<Hero> = a.heroes.iter().map(|h| hero(&e, *h)).collect();
-            hs.sort_by_key(|h| std::cmp::Reverse((hero_power(&e.s, h), h.id)));
-            let mut party = [None; 4];
-            hs.iter().take(4).enumerate().for_each(|(i, h)| party[i] = Some(h.id));
-            if party != a.party {
-                act(&mut e, Action::Party(party)).ok();
+            if let Some(on) = of(&a) {
+                act(&mut e, Action::Use { good, on }).ok();
             }
-            for rank in 0..8u8 {
-                let of: Vec<&Hero> = hs.iter().filter(|h| h.rank == rank).collect();
-                for main in &of {
-                    let food: Vec<&&Hero> =
-                        of.iter().filter(|f| f.id != main.id && !party.contains(&Some(f.id)) && !f.bound && !f.worn()).collect();
-                    let kin = food.iter().position(|f| f.info().weapon == main.info().weapon);
-                    if food.len() < 2 || (ascend_needs_kin(rank) && kin.is_none()) {
-                        continue;
-                    }
-                    let t = kin.unwrap_or(0);
-                    let other = (0..food.len()).find(|i| *i != t).unwrap();
-                    let _ = act(&mut e, Action::Ascend { hero: main.id, food: [food[t].id, food[other].id] });
-                    break;
-                }
+        }
+        let a: Account = e.s.get(k_acc(&p.addr)).unwrap();
+        let worn: Vec<u64> = a.party.iter().flatten().flat_map(|h| hero(&e, *h).gear).flatten().collect();
+        for id in worn {
+            let _ = act(&mut e, Action::Upgrade(id));
+        }
+        // Power first, then whatever is open.
+        let codex: Codex = e.s.get(k_codex(&p.addr)).unwrap_or_default();
+        for t in [0, 4, 1].into_iter().chain(0..=u8::MAX) {
+            while act(&mut e, Action::Learn(t)).is_ok() {}
+        }
+        let a: Account = e.s.get(k_acc(&p.addr)).unwrap();
+        let t = team(&e.s, &a);
+        for theme in 0..THEMES {
+            // The rest of the shards is for upgrades.
+            for n in 0..a.has(theme as u8).saturating_sub(2000).min(10_000) / CRAFT_COST[2].0 * crafts as u64 {
+                let weapon = hero(&e, a.party[n as usize % 4].unwrap_or(a.heroes[0])).info().weapon;
+                let kind = [weapon, 7, 8, 9, 10, 11][(step + n) as usize % 6];
+                // The best their materials allow.
+                let _ = (1..=2).rev().any(|tier| act(&mut e, Action::Craft { kind, theme: theme as u8, tier }).is_ok());
             }
-            let bag = e.s.get::<Account>(k_acc(&p.addr)).unwrap().bag;
-            for id in bag {
-                let i = item(&e, id);
-                let worse = party
-                    .iter()
-                    .flatten()
-                    .map(|h| hero(&e, *h))
-                    .filter(|h| gear_slot(i.kind) > 0 || h.info().weapon == i.kind)
-                    .map(|h| (h.gear[gear_slot(i.kind)].map_or(0, |o| item(&e, o).power()), h.id))
-                    .min();
-                match worse {
-                    Some((old, h)) if old < i.power() => act(&mut e, Action::Equip { hero: h, item: id }).ok(),
-                    _ => act(&mut e, Action::Salvage(vec![id])).ok(),
-                };
-            }
-            // Whatever lifts the party: tonics, whetstones for free upgrades, tickets and scrolls.
-            for good in (CONSUMABLE..GOODS as u8).filter(|_| crafts) {
-                act(&mut e, Action::Brew { good, count: 1 }).ok();
-                let of = |a: &Account| match effect(good) {
-                    Some(Effect::Tome(_)) => a.party[0],
-                    Some(Effect::Whetstone(_)) => a.party[step as usize % 4].and_then(|h| hero(&e, h).gear[(step / 4) as usize % 5]),
-                    Some(Effect::Rune(_) | Effect::Salts) => None,
-                    _ => Some(0),
-                };
-                let a: Account = e.s.get(k_acc(&p.addr)).unwrap();
-                if let Some(on) = of(&a) {
-                    act(&mut e, Action::Use { good, on }).ok();
-                }
-            }
+        }
+        // As many bosses as fit before the next visit, one after another.
+        for _ in 0..8 {
             let a: Account = e.s.get(k_acc(&p.addr)).unwrap();
-            let worn: Vec<u64> = a.party.iter().flatten().flat_map(|h| hero(&e, *h).gear).flatten().collect();
-            for id in worn {
-                let _ = act(&mut e, Action::Upgrade(id));
+            if a.stage < a.best {
+                act(&mut e, Action::Stage(a.best)).ok();
             }
-            // Power first, then whatever is open.
-            let codex: Codex = e.s.get(k_codex(&p.addr)).unwrap_or_default();
-            for t in [0, 4, 1].into_iter().chain(0..=u8::MAX) {
-                while act(&mut e, Action::Learn(t)).is_ok() {}
+            if team_boss_chance(&t, a.best) < odds {
+                break;
             }
-            let a: Account = e.s.get(k_acc(&p.addr)).unwrap();
-            let t = team(&e.s, &a);
-            for theme in 0..THEMES {
-                // The rest of the shards is for upgrades.
-                for n in 0..a.has(theme as u8).saturating_sub(2000).min(10_000) / CRAFT_COST[2].0 * crafts as u64 {
-                    let weapon = hero(&e, a.party[n as usize % 4].unwrap_or(a.heroes[0])).info().weapon;
-                    let kind = [weapon, 7, 8, 9, 10, 11][(step + n) as usize % 6];
-                    // The best their materials allow.
-                    let _ = (1..=2).rev().any(|tier| act(&mut e, Action::Craft { kind, theme: theme as u8, tier }).is_ok());
-                }
+            // The fee is all that can be missing here: upgrades may have taken the last of the gold.
+            if act(&mut e, Action::Boss).is_err() {
+                break;
             }
-            // As many bosses as fit before the next visit, one after another.
-            for _ in 0..8 {
-                let a: Account = e.s.get(k_acc(&p.addr)).unwrap();
-                if a.stage < a.best {
-                    act(&mut e, Action::Stage(a.best)).ok();
-                }
-                if team_boss_chance(&t, a.best) < odds {
-                    break;
-                }
-                // The fee is all that can be missing here: upgrades may have taken the last of the gold.
-                if act(&mut e, Action::Boss).is_err() {
-                    break;
-                }
-                e.meta.time_ms += a.boss_rest() * 1000;
-                for _ in 0..=SETTLE_DELAY {
-                    e.meta.height += 1;
-                    e.meta.beacon = skyechain::state::sha(&[&seed.to_be_bytes(), &e.meta.height.to_be_bytes()]);
-                    e.open();
-                }
+            e.meta.time_ms += a.boss_rest() * 1000;
+            settle(&mut e);
+        }
+        // Every key at once, going on for as long as the next boss is worth more than it risks.
+        loop {
+            let run: Run = e.s.get(k_run(&p.addr)).unwrap_or_default();
+            let step = match run.foe {
+                _ if !run.on() => RunStep::Start,
+                Some(f) if f.odds as u64 * (run.loot() + f.prize as u64) > 100 * run.loot() => RunStep::Fight,
+                _ => RunStep::Take,
+            };
+            if act(&mut e, Action::Run(step)).is_err() {
+                break;
             }
-            let a: Account = e.s.get(k_acc(&p.addr)).unwrap();
-            if [1, 3, 6, 36, 144, 432, 1008, 2016, 4320, 8640].contains(&step) {
-                let ranks: String = a
-                    .party
-                    .iter()
-                    .flatten()
-                    .map(|h| hero(&e, *h))
-                    .map(|h| format!("{}{} ", RANK_NAMES[h.rank as usize], h.level()))
-                    .collect();
-                println!(
-                    "seed {seed} after {:>5.1}h: stage {:>3} power {:>6}/{:<6} gold {:>8} shards {:?} heroes {} [{}] points {} spent {} (level {}, stars {}, met {}, gear {})",
+            runs += (step == RunStep::Start) as u64;
+            loot += if step == RunStep::Take { run.loot() } else { 0 };
+            settle(&mut e);
+        }
+        let a: Account = e.s.get(k_acc(&p.addr)).unwrap();
+        if [1, 3, 6, 36, 144, 432, 1008, 2016, 4320, 8640].contains(&step) {
+            let ranks: String =
+                a.party.iter().flatten().map(|h| hero(&e, *h)).map(|h| format!("{}{} ", RANK_NAMES[h.rank as usize], h.level())).collect();
+            println!(
+                    "rules {rules} from {odds}% {hours}h a day, seed {seed} after {:>5.1}h: stage {:>3} power {:>6}/{:<6} gold {:>8} shards {:?} heroes {} [{}] points {} spent {} (level {}, stars {}, met {}, gear {}) runs {runs} loot {loot}",
                     step as f32 / 6.0,
                     a.best,
                     t.power,
@@ -339,14 +359,13 @@ fn progression() {
                     (0..THEMES as u8).map(|t| a.has(t)).collect::<Vec<_>>(),
                     a.heroes.len(),
                     ranks.trim(),
-                    codex.points(&a, RULES),
+                    codex.points(&a, rules),
                     a.spent(),
                     guild_level(a.xp),
                     codex.all_stars(a.best),
                     codex.heroes_met(),
                     codex.designs_found()
                 );
-            }
         }
     }
 }

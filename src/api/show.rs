@@ -111,6 +111,9 @@ impl View {
             Action::Unpack(id) => ("Open a crate", json!({ "crate": id })),
             Action::Learn(t) => ("Learn a talent", json!({ "talent": title(*t as usize).map(|t| t.0) })),
             Action::Forget => ("Forget all talents", json!({})),
+            Action::Run(RunStep::Start) => ("Start a boss run", json!({})),
+            Action::Run(RunStep::Fight) => ("Fight on a boss run", json!({})),
+            Action::Run(RunStep::Take) => ("Take the loot of a boss run", json!({})),
             Action::Vote { motion, yes } => (if *yes { "Agree to a motion" } else { "Take back a vote" }, self.motion(motion)),
         };
         json!({ "id": hex(&t.id()), "from": self.who(&t.from()), "action": kind, "details": details })

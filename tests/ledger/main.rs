@@ -15,6 +15,7 @@ mod consensus;
 mod economy;
 mod goods;
 mod hunting;
+mod runs;
 mod talents;
 
 struct World {

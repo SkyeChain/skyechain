@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use borsh::{BorshDeserialize, BorshSerialize};
 use malachite_ed25519::{PrivateKey, PublicKey, Signature};
 
-use crate::rules::{Crate, Hero, Item, Talents, PARTY, PERKS, TONICS};
+use crate::rules::{Crate, Foe, Hero, Item, Talents, PARTY, PERKS, TONICS};
 use crate::state::{address, sha, Addr, Hash};
 
 #[derive(Clone, Debug, Default, PartialEq, BorshSerialize, BorshDeserialize)]
@@ -237,6 +237,12 @@ pub enum Roll {
         /// The lowest rank that can come.
         floor: u8,
     },
+    /// The first boss of a run.
+    Foe,
+    /// The fight with the boss that waits on a run.
+    Fight,
+    /// What these bosses of a run left.
+    Spoils(Vec<Foe>),
 }
 
 #[derive(Clone, Debug, PartialEq, BorshSerialize, BorshDeserialize)]
@@ -372,6 +378,16 @@ pub enum Action {
     Learn(u8),
     /// Give all talents back for their points.
     Forget,
+    Run(RunStep),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, BorshSerialize, BorshDeserialize)]
+pub enum RunStep {
+    /// Spend a key on a new boss run.
+    Start,
+    Fight,
+    /// End the run and keep its loot.
+    Take,
 }
 
 #[derive(Clone, Debug, PartialEq, BorshSerialize, BorshDeserialize)]
@@ -451,6 +467,18 @@ pub enum Event {
         who: Addr,
         stage: u32,
         won: bool,
+    },
+    /// A fight on a boss run.
+    Run {
+        who: Addr,
+        foe: Foe,
+        won: bool,
+    },
+    /// The loot of a boss run, each piece of gear with what it sold for if the bag was full.
+    Spoils {
+        who: Addr,
+        goods: Vec<(u8, u64)>,
+        items: Vec<(Item, Option<u64>)>,
     },
     Forged {
         who: Addr,

@@ -66,6 +66,7 @@ impl View {
     pub(super) fn player(&self, a: &Account) -> Value {
         let team = team(&self.state, a);
         let codex: Codex = self.state.get(k_codex(&a.addr)).unwrap_or_default();
+        let run: Run = self.state.get(k_run(&a.addr)).unwrap_or_default();
         json!({
             "address": hex(&a.addr), "name": a.name, "gold": a.gold, "xp": a.xp, "level": guild_level(a.xp),
             "stage": a.stage, "best": a.best, "kills": a.kills, "claims": a.claims, "actions": a.nonce,
@@ -73,7 +74,7 @@ impl View {
                 .filter_map(|t| title(t).map(|(name, of)| json!({ "talent": name, "rank": a.talents[t], "of": of }))).collect::<Value>(),
             "points": codex.points(a, self.meta.rules), "monsters": codex.all_stars(a.best),
             "met": codex.heroes_met(), "designs": codex.designs_found(),
-            "tickets": a.has(TICKET),
+            "tickets": a.has(TICKET), "keys": run.keys(), "run": run.won.len(),
             "shards": THEME_NAMES.iter().zip(0..).map(|(n, g)| json!({ "realm": n, "count": a.has(g) })).collect::<Value>(),
             "goods": a.goods.iter().filter(|(g, _)| **g >= MATERIAL).map(|(g, n)| json!({ "good": good_name(*g), "count": n })).collect::<Value>(),
             "power": team.power, "party": a.party.iter().flatten().map(|id| self.asset(*id)).collect::<Value>(),
